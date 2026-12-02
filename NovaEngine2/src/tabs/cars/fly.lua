@@ -16,8 +16,9 @@
 --  the car also follows the screen vertically - look up to
 --  climb, look down to dive.
 --
---  When you are not pulling up, the car sinks very slowly back
---  to the ground on its own and stops just above the floor.
+--  No key pressed means no motion: the car simply hovers where
+--  it is. It never drifts or sinks on its own - Space climbs
+--  and Ctrl/Shift descends.
 --============================================================
 
 local ctx = ...
@@ -30,12 +31,6 @@ local LP = Players.LocalPlayer
 
 local Fly = {}
 
--- gentle auto-descent: a few studs per second, never a drop
-local DESCEND_SPEED = 4
--- stop sinking when the car is this close to the floor
-local GROUND_CLEARANCE = 3
--- how far down we look for the floor
-local PROBE_LENGTH = 120
 -- if the car gets stuck the target may not run away from it,
 -- otherwise the car snaps forward once it is free again
 local MAX_LEAD = 3
@@ -45,10 +40,6 @@ local RESPONSE = 9
 local state = nil
 local connection = nil
 local toggleRef = nil
-
-local groundParams = RaycastParams.new()
-groundParams.FilterType = Enum.RaycastFilterType.Exclude
-groundParams.IgnoreWater = true
 
 --==============================================================
 --  vehicle detection
@@ -135,26 +126,6 @@ local function setup()
 end
 
 --==============================================================
---  helpers
---==============================================================
--- distance from the car root down to the floor (math.huge if none)
-local function groundClearance()
-	local ignore = { state.model }
-	local char = LP.Character
-	if char then
-		table.insert(ignore, char)
-	end
-	groundParams.FilterDescendantsInstances = ignore
-
-	local origin = state.root.Position
-	local result = workspace:Raycast(origin, Vector3.new(0, -PROBE_LENGTH, 0), groundParams)
-	if result then
-		return origin.Y - result.Position.Y
-	end
-	return math.huge
-end
-
---==============================================================
 --  flight loop
 --==============================================================
 local function step(dt)
@@ -206,11 +177,6 @@ local function step(dt)
 	local target = move * Config.cars.flySpeed
 	if lift ~= 0 then
 		target = target + Vector3.new(0, lift * Config.cars.flySpeed, 0)
-	end
-
-	-- no vertical intent: sink slowly until just above the floor
-	if lift == 0 and target.Y <= 0.5 and groundClearance() > GROUND_CLEARANCE then
-		target = Vector3.new(target.X, target.Y - DESCEND_SPEED, target.Z)
 	end
 
 	if target.Magnitude > Config.cars.flySpeed then
