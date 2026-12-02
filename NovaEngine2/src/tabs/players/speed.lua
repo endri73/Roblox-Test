@@ -206,9 +206,12 @@ function Speed.attach(section)
 	section:slider({
 		text = "Speed",
 		sub = "Push force in studs per second",
-		min = 20,
-		max = 200,
+		min = 1,
+		max = 14,
 		default = Config.speed.value,
+		format = function(value)
+			return tostring(math.floor(value + 0.5))
+		end,
 		callback = function(value)
 			Config.speed.value = value
 		end,

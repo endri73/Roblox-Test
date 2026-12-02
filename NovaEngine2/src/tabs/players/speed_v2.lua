@@ -167,8 +167,8 @@ function SpeedV2.attach(section)
 	section:slider({
 		text = "Speed V2 Force",
 		sub = "Push on top of WalkSpeed (studs/s)",
-		min = 20,
-		max = 200,
+		min = 1,
+		max = 14,
 		default = Config.speedV2.value,
 		format = function(value)
 			return tostring(math.floor(value + 0.5))

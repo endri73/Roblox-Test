@@ -21,17 +21,16 @@ return {
 
 	speed = {
 		enabled = false,
-		value   = 45,
+		value   = 14,
 	},
 
 	speedV2 = {
 		enabled = false,
-		value   = 30,   -- pushSpeed from Speed V2.txt
+		value   = 14,   -- pushSpeed from Speed V2.txt
 	},
 
 	cars = {
 		fly      = false,
-		flySpeed = 140,
-		flyLift  = 90,
+		flySpeed = 100,
 	},
 }

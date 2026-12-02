@@ -5,10 +5,17 @@
 --  the car is flown by physics. Two constraints are attached
 --  to the vehicle's assembly root:
 --    AlignPosition    -> holds the car on a target point
---    AlignOrientation -> keeps it level, yaw follows the camera
+--    AlignOrientation -> keeps it level, yaw follows the mouse
 --  The target point is integrated from your input, so the car
 --  still collides with the world, keeps its momentum and can
 --  be pushed - it flies, it does not warp.
+--
+--  Steering follows the mouse in 3D: the flight direction is
+--  the ray from the camera through the mouse pointer, so aiming
+--  the screen up lifts the car and aiming down dives with it.
+--
+--  When you are not pulling up, the car sinks very slowly back
+--  to the ground on its own and stops just above the floor.
 --============================================================
 
 local ctx = ...
@@ -21,9 +28,20 @@ local LP = Players.LocalPlayer
 
 local Fly = {}
 
+-- gentle auto-descent: a few studs per second, never a drop
+local DESCEND_SPEED = 5
+-- stop sinking when the car is this close to the floor
+local GROUND_CLEARANCE = 3
+-- how far down we look for the floor
+local PROBE_LENGTH = 120
+
 local state = nil
 local connection = nil
 local toggleRef = nil
+
+local groundParams = RaycastParams.new()
+groundParams.FilterType = Enum.RaycastFilterType.Exclude
+groundParams.IgnoreWater = true
 
 --==============================================================
 --  vehicle detection
@@ -110,6 +128,44 @@ local function setup()
 end
 
 --==============================================================
+--  helpers
+--==============================================================
+-- direction from the camera through the mouse pointer: contains
+-- both yaw and pitch, so the car follows the mouse vertically too
+local function aimDirection(camera)
+	local mouse = UIS:GetMouseLocation()
+	local ok, ray = pcall(function()
+		return camera:ViewportPointToRay(mouse.X, mouse.Y)
+	end)
+
+	local dir = ok and ray and ray.Direction or nil
+	if not dir or dir.Magnitude < 0.001 then
+		dir = camera.CFrame.LookVector
+	end
+	if dir.Magnitude < 0.001 then
+		dir = Vector3.new(0, 0, -1)
+	end
+	return dir.Unit
+end
+
+-- distance from the car root down to the floor (math.huge if none)
+local function groundClearance()
+	local ignore = { state.model }
+	local char = LP.Character
+	if char then
+		table.insert(ignore, char)
+	end
+	groundParams.FilterDescendantsInstances = ignore
+
+	local origin = state.root.Position
+	local result = workspace:Raycast(origin, Vector3.new(0, -PROBE_LENGTH, 0), groundParams)
+	if result then
+		return origin.Y - result.Position.Y
+	end
+	return math.huge
+end
+
+--==============================================================
 --  flight loop
 --==============================================================
 local function step(dt)
@@ -129,21 +185,15 @@ local function step(dt)
 		return
 	end
 
-	-- full camera direction (yaw + pitch): the car flies where the
-	-- screen points, so looking up and pressing W lifts it
-	local look = camera.CFrame.LookVector
-	if look.Magnitude < 0.001 then
-		look = Vector3.new(0, 0, -1)
-	end
-	look = look.Unit
+	local aim = aimDirection(camera)
 
-	local flatLook = Vector3.new(look.X, 0, look.Z)
-	if flatLook.Magnitude < 0.001 then
-		flatLook = Vector3.new(0, 0, -1)
+	local flatAim = Vector3.new(aim.X, 0, aim.Z)
+	if flatAim.Magnitude < 0.001 then
+		flatAim = Vector3.new(0, 0, -1)
 	end
-	flatLook = flatLook.Unit
+	flatAim = flatAim.Unit
 
-	local right = Vector3.new(-flatLook.Z, 0, flatLook.X)
+	local right = Vector3.new(-flatAim.Z, 0, flatAim.X)
 
 	local forward = (UIS:IsKeyDown(Enum.KeyCode.W) and 1 or 0)
 		- (UIS:IsKeyDown(Enum.KeyCode.S) and 1 or 0)
@@ -152,17 +202,31 @@ local function step(dt)
 	local lift = (UIS:IsKeyDown(Enum.KeyCode.Space) and 1 or 0)
 		- ((UIS:IsKeyDown(Enum.KeyCode.LeftControl) or UIS:IsKeyDown(Enum.KeyCode.LeftShift)) and 1 or 0)
 
-	local move = look * forward + right * strafe
+	-- full 3D direction: W drives the car where the mouse points
+	local move = aim * forward + right * strafe
 	if move.Magnitude > 1 then
 		move = move.Unit
 	end
 
-	local target = move * Config.cars.flySpeed + Vector3.new(0, lift * Config.cars.flyLift, 0)
+	local target = move * Config.cars.flySpeed
+	if lift ~= 0 then
+		target = target + Vector3.new(0, lift * Config.cars.flySpeed, 0)
+	end
+
+	-- no vertical intent: sink slowly until just above the floor
+	if lift == 0 and target.Y <= 0.5 and groundClearance() > GROUND_CLEARANCE then
+		target = Vector3.new(target.X, target.Y - DESCEND_SPEED, target.Z)
+	end
+
+	if target.Magnitude > Config.cars.flySpeed then
+		target = target.Unit * Config.cars.flySpeed
+	end
+
 	state.vel = state.vel:Lerp(target, math.clamp(dt * 8, 0, 1))
 	state.pos = state.pos + state.vel * dt
 
 	state.ap.Position = state.pos
-	state.ao.CFrame = CFrame.Angles(0, math.atan2(-flatLook.X, -flatLook.Z), 0)
+	state.ao.CFrame = CFrame.Angles(0, math.atan2(-flatAim.X, -flatAim.Z), 0)
 end
 
 --==============================================================
@@ -197,7 +261,7 @@ end
 function Fly.attach(section)
 	toggleRef = section:toggle({
 		text = "Car Fly",
-		sub = "Follows the camera - W flies where you look, Space up",
+		sub = "Follows the mouse - aim up to climb, down to dive",
 		default = Config.cars.fly,
 		callback = function(value)
 			Fly.setEnabled(value)
@@ -206,23 +270,15 @@ function Fly.attach(section)
 
 	section:slider({
 		text = "Fly Speed",
-		sub = "Horizontal flight speed",
-		min = 40,
-		max = 400,
+		sub = "Flight speed",
+		min = 10,
+		max = 100,
 		default = Config.cars.flySpeed,
+		format = function(value)
+			return tostring(math.floor(value + 0.5))
+		end,
 		callback = function(value)
 			Config.cars.flySpeed = value
-		end,
-	})
-
-	section:slider({
-		text = "Vertical Speed",
-		sub = "Rise and descend speed",
-		min = 20,
-		max = 250,
-		default = Config.cars.flyLift,
-		callback = function(value)
-			Config.cars.flyLift = value
 		end,
 	})
 end
