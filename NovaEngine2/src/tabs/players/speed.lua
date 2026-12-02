@@ -83,11 +83,12 @@ end
 
 local function groundY(char, root)
 	rayParams.FilterDescendantsInstances = { char, pad }
-	local result = workspace:Raycast(root.Position, Vector3.new(0, -12, 0), rayParams)
+	-- short probe: only a real floor right under the feet counts
+	local result = workspace:Raycast(root.Position, Vector3.new(0, -7, 0), rayParams)
 	if result then
 		return result.Position.Y
 	end
-	return root.Position.Y - 3
+	return nil
 end
 
 local function horizontalSpeed(root)
@@ -125,8 +126,16 @@ local function step(dt)
 	local target = Config.speed.value
 
 	if mode == "platform" then
-		local part = createPad()
 		local y = groundY(char, root)
+		if not y then
+			-- airborne: no pad under the feet, otherwise it catches you
+			-- and gravity never pulls the character down
+			destroyPad()
+			probe = 0
+			return
+		end
+
+		local part = createPad()
 		part.CFrame = CFrame.new(
 			root.Position.X,
 			y + 0.05 - PAD_SIZE.Y * 0.5,

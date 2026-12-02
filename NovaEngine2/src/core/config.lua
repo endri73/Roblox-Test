@@ -11,6 +11,7 @@ return {
 		health   = true,
 		distance = true,
 		tracer   = false,
+		tracerOrigin = 1,   -- 0 = top of the screen, 1 = bottom
 		maxDist  = 900,
 	},
 
@@ -21,6 +22,11 @@ return {
 	speed = {
 		enabled = false,
 		value   = 45,
+	},
+
+	speedV2 = {
+		enabled = false,
+		value   = 30,   -- pushSpeed from Speed V2.txt
 	},
 
 	cars = {

@@ -66,6 +66,20 @@ visuals:toggle({
 	end,
 })
 
+visuals:slider({
+	text = "Tracer Height",
+	sub = "Where the tracer starts: 0% top, 100% bottom",
+	min = 0,
+	max = 100,
+	default = (Config.esp.tracerOrigin or 1) * 100,
+	format = function(value)
+		return tostring(math.floor(value + 0.5)) .. "%"
+	end,
+	callback = function(value)
+		Config.esp.tracerOrigin = value / 100
+	end,
+})
+
 --==============================================================
 --  range
 --==============================================================

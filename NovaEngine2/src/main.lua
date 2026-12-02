@@ -68,6 +68,14 @@ local Window = UI.newWindow({
 	keybind = Enum.KeyCode.Insert,
 })
 
+-- loading screen: nothing of the menu is visible until this is done
+local function progress(fraction, text)
+	Window:setProgress(fraction, text)
+	task.wait(0.05)
+end
+
+progress(0.15, "core ready")
+
 local function notify(title, text, duration)
 	pcall(function()
 		game:GetService("StarterGui"):SetCore("SendNotification", {
@@ -96,6 +104,7 @@ end)
 --==============================================================
 --  tabs  (one folder each)
 --==============================================================
+progress(0.25, "loading esp tab")
 local espPage = Window:addTab({
 	id = "esp",
 	label = "ESP",
@@ -103,7 +112,9 @@ local espPage = Window:addTab({
 	subtitle = "Visuals",
 })
 load("src/tabs/esp/init.lua", espPage, ctx)
+progress(0.45, "esp ready")
 
+progress(0.55, "loading players tab")
 local playersPage = Window:addTab({
 	id = "players",
 	label = "Players",
@@ -111,7 +122,9 @@ local playersPage = Window:addTab({
 	subtitle = "Movement",
 })
 load("src/tabs/players/init.lua", playersPage, ctx)
+progress(0.75, "players ready")
 
+progress(0.82, "loading cars tab")
 local carsPage = Window:addTab({
 	id = "cars",
 	label = "Cars",
@@ -119,6 +132,7 @@ local carsPage = Window:addTab({
 	subtitle = "Vehicles",
 })
 load("src/tabs/cars/init.lua", carsPage, ctx)
+progress(0.94, "cars ready")
 
 --==============================================================
 --  teardown
@@ -131,5 +145,9 @@ getgenv().NovaCfg = Config
 onCleanup(function()
 	getgenv().NovaCfg = nil
 end)
+
+-- everything is built: fade the loading screen and show the menu
+progress(1, "ready")
+Window:finishLoading()
 
 print("[nova] loaded - press INSERT")

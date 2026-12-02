@@ -12,6 +12,10 @@ local LP = Players.LocalPlayer
 
 local Esp = {}
 
+-- far away players are only a few pixels tall; draw a small marker
+-- instead of hiding them, otherwise the max distance never works
+local MIN_BOX_HEIGHT = 7
+
 local FONT = 0
 if Drawing and Drawing.Fonts then
 	FONT = Drawing.Fonts.Plex or Drawing.Fonts.UI or 0
@@ -110,7 +114,7 @@ local function renderPlayer(player, set)
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	local head = char and char:FindFirstChild("Head")
 
-	if not (camera and hum and root and head) or hum.Health <= 0 then
+	if not (camera and hum and root) or hum.Health <= 0 then
 		hideSet(set)
 		return
 	end
@@ -121,7 +125,12 @@ local function renderPlayer(player, set)
 		return
 	end
 
-	local topWorld = head.Position + Vector3.new(0, 0.55, 0)
+	local topWorld
+	if head then
+		topWorld = head.Position + Vector3.new(0, 0.55, 0)
+	else
+		topWorld = root.Position + Vector3.new(0, 1.4, 0)
+	end
 	local bottomWorld = root.Position - Vector3.new(0, root.Size.Y * 0.5, 0)
 
 	local top = camera:WorldToViewportPoint(topWorld)
@@ -133,14 +142,20 @@ local function renderPlayer(player, set)
 	end
 
 	local boxHeight = bottom.Y - top.Y
-	if boxHeight < 6 or boxHeight > 4000 then
+	local boxTop = top.Y
+	if boxHeight < MIN_BOX_HEIGHT then
+		-- clamp instead of culling, so 2500m players stay visible
+		local centreY = (top.Y + bottom.Y) * 0.5
+		boxHeight = MIN_BOX_HEIGHT
+		boxTop = centreY - boxHeight * 0.5
+	elseif boxHeight > 4000 then
 		hideSet(set)
 		return
 	end
 
 	local boxWidth = boxHeight * 0.58
 	local x = top.X - boxWidth * 0.5
-	local y = top.Y
+	local y = boxTop
 	local color = teamColor(player)
 
 	if Config.esp.box then
@@ -182,8 +197,9 @@ local function renderPlayer(player, set)
 
 	if Config.esp.tracer then
 		local viewport = camera.ViewportSize
+		local origin = math.clamp(Config.esp.tracerOrigin or 1, 0, 1)
 		segment(set.tracer,
-			Vector2.new(viewport.X * 0.5, viewport.Y - 2),
+			Vector2.new(viewport.X * 0.5, viewport.Y * origin),
 			Vector2.new(x + boxWidth * 0.5, y + boxHeight),
 			color, 1)
 	else

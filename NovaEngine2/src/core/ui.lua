@@ -434,6 +434,137 @@ function UI.newWindow(opts)
 	uiScale.Scale = 1
 	uiScale.Parent = win
 
+	-- loading screen -----------------------------------------
+	local loading = true
+
+	local loadingRoot = U.frame({
+		Parent = gui,
+		Name = "Loading",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Color3.new(0, 0, 0),
+		BackgroundTransparency = 0.35,
+		BorderSizePixel = 0,
+		ZIndex = 500,
+	})
+
+	local loadCard = U.frame({
+		Parent = loadingRoot,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(360, 176),
+		BackgroundColor3 = Theme.bg,
+		BorderSizePixel = 0,
+		ZIndex = 501,
+	})
+	U.corner(loadCard, 16)
+	U.stroke(loadCard, Theme.stroke, 0.25, 1)
+
+	local loadMark = U.frame({
+		Parent = loadCard,
+		Position = UDim2.fromOffset(20, 20),
+		Size = UDim2.fromOffset(26, 26),
+		BackgroundColor3 = Theme.accent,
+		BorderSizePixel = 0,
+		ZIndex = 502,
+	})
+	U.corner(loadMark, 8)
+
+	U.label({
+		Parent = loadMark,
+		Size = UDim2.fromScale(1, 1),
+		Text = "N",
+		TextSize = 15,
+		Font = Theme.fontBold,
+		TextColor3 = Color3.new(1, 1, 1),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		ZIndex = 503,
+	})
+
+	U.label({
+		Parent = loadCard,
+		Position = UDim2.fromOffset(56, 17),
+		Size = UDim2.fromOffset(160, 20),
+		Text = title,
+		TextSize = 15,
+		Font = Theme.fontBold,
+		ZIndex = 502,
+	})
+
+	U.label({
+		Parent = loadCard,
+		Position = UDim2.fromOffset(56, 34),
+		Size = UDim2.fromOffset(180, 14),
+		Text = "loading modules",
+		TextSize = 10,
+		TextColor3 = Theme.sub,
+		RichText = false,
+		ZIndex = 502,
+	})
+
+	local loadPct = U.label({
+		Parent = loadCard,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -20, 0, 16),
+		Size = UDim2.fromOffset(90, 32),
+		Text = "0%",
+		TextSize = 22,
+		Font = Theme.fontBold,
+		TextColor3 = Theme.accent,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		ZIndex = 502,
+	})
+
+	local loadStatus = U.label({
+		Parent = loadCard,
+		Position = UDim2.fromOffset(20, 76),
+		Size = UDim2.new(1, -40, 0, 16),
+		Text = "starting",
+		TextSize = 10,
+		TextColor3 = Theme.sub,
+		RichText = false,
+		ZIndex = 502,
+	})
+
+	local loadTrack = U.frame({
+		Parent = loadCard,
+		Position = UDim2.fromOffset(20, 106),
+		Size = UDim2.new(1, -40, 0, 6),
+		BackgroundColor3 = Theme.track,
+		BorderSizePixel = 0,
+		ZIndex = 502,
+	})
+	U.corner(loadTrack, 3)
+
+	local loadFill = U.frame({
+		Parent = loadTrack,
+		Size = UDim2.fromScale(0, 1),
+		BackgroundColor3 = Theme.accent,
+		BorderSizePixel = 0,
+		ZIndex = 503,
+	})
+	U.corner(loadFill, 3)
+
+	U.label({
+		Parent = loadCard,
+		Position = UDim2.fromOffset(20, 124),
+		Size = UDim2.new(1, -40, 0, 14),
+		Text = "please wait - the menu opens when loading is done",
+		TextSize = 10,
+		TextColor3 = Theme.sub,
+		RichText = false,
+		ZIndex = 502,
+	})
+
+	local function setProgress(fraction, text)
+		fraction = math.clamp(fraction or 0, 0, 1)
+		loadFill.Size = UDim2.fromScale(fraction, 1)
+		loadPct.Text = tostring(math.floor(fraction * 100 + 0.5)) .. "%"
+		if text then
+			loadStatus.Text = text
+		end
+	end
+	setProgress(0, "starting")
+
 	-- sidebar -------------------------------------------------
 	local sidebar = U.frame({
 		Parent = win,
@@ -673,6 +804,9 @@ function UI.newWindow(opts)
 	end
 
 	local function setOpen(value)
+		if loading and value then
+			return
+		end
 		opened = value
 		if value then
 			win.Visible = true
@@ -690,6 +824,39 @@ function UI.newWindow(opts)
 				end
 			end)
 		end
+	end
+
+	-- loading reveal ----------------------------------------
+	local function finishLoading()
+		if not loading then
+			return
+		end
+
+		setProgress(1, "ready")
+		task.wait(0.22)
+
+		local fade = TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+		for _, item in ipairs(loadingRoot:GetDescendants()) do
+			if item:IsA("GuiObject") then
+				TweenService:Create(item, fade, { BackgroundTransparency = 1 }):Play()
+			end
+			if item:IsA("TextLabel") then
+				TweenService:Create(item, fade, { TextTransparency = 1 }):Play()
+			end
+			if item:IsA("UIStroke") then
+				TweenService:Create(item, fade, { Transparency = 1 }):Play()
+			end
+		end
+		TweenService:Create(loadingRoot, fade, { BackgroundTransparency = 1 }):Play()
+
+		loading = false
+		setOpen(true)
+
+		task.delay(0.3, function()
+			pcall(function()
+				loadingRoot.Visible = false
+			end)
+		end)
 	end
 
 	local window = {
@@ -786,6 +953,14 @@ function UI.newWindow(opts)
 		setOpen(value)
 	end
 
+	function window:setProgress(fraction, text)
+		setProgress(fraction, text)
+	end
+
+	function window:finishLoading()
+		finishLoading()
+	end
+
 	function window:toggle()
 		setOpen(not opened)
 	end
@@ -852,7 +1027,10 @@ function UI.newWindow(opts)
 		end
 	end))
 
-	setOpen(true)
+	-- the window stays hidden until main.lua finishes loading
+	win.Visible = false
+	shadow.Visible = false
+	opened = false
 
 	return window
 end

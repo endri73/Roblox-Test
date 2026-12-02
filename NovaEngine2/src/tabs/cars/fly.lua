@@ -129,7 +129,14 @@ local function step(dt)
 		return
 	end
 
+	-- full camera direction (yaw + pitch): the car flies where the
+	-- screen points, so looking up and pressing W lifts it
 	local look = camera.CFrame.LookVector
+	if look.Magnitude < 0.001 then
+		look = Vector3.new(0, 0, -1)
+	end
+	look = look.Unit
+
 	local flatLook = Vector3.new(look.X, 0, look.Z)
 	if flatLook.Magnitude < 0.001 then
 		flatLook = Vector3.new(0, 0, -1)
@@ -145,7 +152,7 @@ local function step(dt)
 	local lift = (UIS:IsKeyDown(Enum.KeyCode.Space) and 1 or 0)
 		- ((UIS:IsKeyDown(Enum.KeyCode.LeftControl) or UIS:IsKeyDown(Enum.KeyCode.LeftShift)) and 1 or 0)
 
-	local move = flatLook * forward + right * strafe
+	local move = look * forward + right * strafe
 	if move.Magnitude > 1 then
 		move = move.Unit
 	end
@@ -190,7 +197,7 @@ end
 function Fly.attach(section)
 	toggleRef = section:toggle({
 		text = "Car Fly",
-		sub = "Physics flight - W A S D, Space up, Ctrl down",
+		sub = "Follows the camera - W flies where you look, Space up",
 		default = Config.cars.fly,
 		callback = function(value)
 			Fly.setEnabled(value)
