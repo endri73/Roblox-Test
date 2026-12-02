@@ -264,6 +264,98 @@ local function buildSlider(parent, opts)
 end
 
 --==============================================================
+--  pick-one buttons (used by the tracer start control)
+--==============================================================
+local function buildButtons(parent, opts)
+	local hasSub = opts.sub ~= nil
+	local row = newRow(parent, hasSub and 84 or 66)
+
+	U.label({
+		Parent = row,
+		Position = UDim2.fromOffset(12, 8),
+		Size = UDim2.new(1, -24, 0, 18),
+		Text = opts.text,
+		ZIndex = 13,
+	})
+
+	if hasSub then
+		U.label({
+			Parent = row,
+			Position = UDim2.fromOffset(12, 26),
+			Size = UDim2.new(1, -24, 0, 14),
+			Text = opts.sub,
+			TextSize = 10,
+			TextColor3 = Theme.sub,
+			ZIndex = 13,
+		})
+	end
+
+	local holder = U.frame({
+		Parent = row,
+		Position = UDim2.fromOffset(12, hasSub and 48 or 34),
+		Size = UDim2.new(1, -24, 0, 26),
+		BackgroundTransparency = 1,
+		ZIndex = 13,
+	})
+	U.hlist(holder, 6)
+
+	local options = opts.options or {}
+	local count = math.max(#options, 1)
+	local padding = 6
+	local width = UDim2.new(1 / count, -((count - 1) * padding) / count, 1, 0)
+
+	local buttons = {}
+	local value = opts.default or options[1]
+
+	local function render()
+		for choice, btn in pairs(buttons) do
+			local on = (choice == value)
+			TweenService:Create(btn, TWEEN, {
+				BackgroundColor3 = on and Theme.accent or Theme.track,
+			}):Play()
+			TweenService:Create(btn, TWEEN, {
+				TextColor3 = on and Color3.new(1, 1, 1) or Theme.sub,
+			}):Play()
+		end
+	end
+
+	for _, choice in ipairs(options) do
+		local btn = Instance.new("TextButton")
+		btn.Parent = holder
+		btn.Size = width
+		btn.BackgroundColor3 = Theme.track
+		btn.BorderSizePixel = 0
+		btn.Text = choice
+		btn.Font = Theme.fontBold
+		btn.TextSize = 11
+		btn.TextColor3 = Theme.sub
+		btn.AutoButtonColor = false
+		btn.ZIndex = 14
+		U.corner(btn, 7)
+
+		btn.MouseButton1Click:Connect(function()
+			value = choice
+			render()
+			if opts.callback then
+				opts.callback(choice)
+			end
+		end)
+
+		buttons[choice] = btn
+	end
+
+	render()
+
+	return {
+		row = row,
+		set = function(choice)
+			value = choice
+			render()
+		end,
+	}
+end
+
+--==============================================================
 --  section
 --==============================================================
 local function newSection(pageFrame, title)
@@ -306,6 +398,10 @@ local function newSection(pageFrame, title)
 
 	function section:slider(opts)
 		return buildSlider(body, opts)
+	end
+
+	function section:buttons(opts)
+		return buildButtons(body, opts)
 	end
 
 	function section:text(text, height)

@@ -62,6 +62,15 @@ function U.list(parent, padding)
 	return layout
 end
 
+function U.hlist(parent, padding)
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Horizontal
+	layout.Padding = UDim.new(0, padding or 6)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = parent
+	return layout
+end
+
 function U.nextOrder(parent)
 	local count = 0
 	for _, child in ipairs(parent:GetChildren()) do

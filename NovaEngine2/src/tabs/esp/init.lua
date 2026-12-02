@@ -8,18 +8,35 @@ local Config = ctx.config
 local Esp = ctx.load("src/core/esp.lua", ctx)
 
 --==============================================================
+--  jobs  (top of the tab)
+--==============================================================
+local jobs = page:section("Jobs")
+jobs:text("Role esp - reads teams, attributes and leaderstats and colours the player by their job.", 32)
+
+local JOB_ROWS = {
+	{ key = "police",   text = "Police ESP",      sub = "Blue - police, officers, sheriffs, swat" },
+	{ key = "fire",     text = "Firefighter ESP", sub = "Red - firefighters, fire, rescue" },
+	{ key = "medic",    text = "Medic ESP",       sub = "Green - ems, doctors, paramedics" },
+	{ key = "criminal", text = "Criminal ESP",    sub = "Orange - criminals, robbers, inmates" },
+	{ key = "military", text = "Military ESP",    sub = "Olive - army, soldiers, guards" },
+	{ key = "mechanic", text = "Mechanic ESP",    sub = "Yellow - mechanics, tow, repair" },
+}
+
+for _, entry in ipairs(JOB_ROWS) do
+	jobs:toggle({
+		text = entry.text,
+		sub = entry.sub,
+		default = Config.esp.jobs[entry.key] == true,
+		callback = function(value)
+			Config.esp.jobs[entry.key] = value
+		end,
+	})
+end
+
+--==============================================================
 --  visuals
 --==============================================================
 local visuals = page:section("Visuals")
-
-visuals:toggle({
-	text = "ESP",
-	sub = "Master switch for every element below",
-	default = Config.esp.enabled,
-	callback = function(value)
-		Esp.setEnabled(value)
-	end,
-})
 
 visuals:toggle({
 	text = "Box",
@@ -49,6 +66,15 @@ visuals:toggle({
 })
 
 visuals:toggle({
+	text = "Skeleton",
+	sub = "Bones of each player - R6 and R15 detected automatically",
+	default = Config.esp.skeleton,
+	callback = function(value)
+		Config.esp.skeleton = value
+	end,
+})
+
+visuals:toggle({
 	text = "Distance",
 	sub = "Distance in metres under the box",
 	default = Config.esp.distance,
@@ -57,28 +83,35 @@ visuals:toggle({
 	end,
 })
 
+local tracerButtons = nil
+
+local function refreshTracer()
+	if tracerButtons then
+		tracerButtons.row.Visible = Config.esp.tracer and true or false
+	end
+end
+
 visuals:toggle({
 	text = "Tracer",
-	sub = "Line from the bottom of the screen",
+	sub = "Line from the screen edge to each player",
 	default = Config.esp.tracer,
 	callback = function(value)
 		Config.esp.tracer = value
+		refreshTracer()
 	end,
 })
 
-visuals:slider({
-	text = "Tracer Height",
-	sub = "Where the tracer starts: 0% top, 100% bottom",
-	min = 0,
-	max = 100,
-	default = (Config.esp.tracerOrigin or 1) * 100,
-	format = function(value)
-		return tostring(math.floor(value + 0.5)) .. "%"
-	end,
-	callback = function(value)
-		Config.esp.tracerOrigin = value / 100
+tracerButtons = visuals:buttons({
+	text = "Tracer Start",
+	sub = "Where the tracer lines begin",
+	options = { "Top", "Bottom" },
+	default = (Config.esp.tracerFrom == "top") and "Top" or "Bottom",
+	callback = function(choice)
+		Config.esp.tracerFrom = (choice == "Top") and "top" or "bottom"
 	end,
 })
+
+refreshTracer()
 
 --==============================================================
 --  range

@@ -5,14 +5,16 @@
 --  the car is flown by physics. Two constraints are attached
 --  to the vehicle's assembly root:
 --    AlignPosition    -> holds the car on a target point
---    AlignOrientation -> keeps it level, yaw follows the mouse
+--    AlignOrientation -> turns the car with the camera
 --  The target point is integrated from your input, so the car
 --  still collides with the world, keeps its momentum and can
 --  be pushed - it flies, it does not warp.
 --
---  Steering follows the mouse in 3D: the flight direction is
---  the ray from the camera through the mouse pointer, so aiming
---  the screen up lifts the car and aiming down dives with it.
+--  Steering uses the camera's own look direction, which is
+--  exactly where the screen points: no mouse pixel is read, so
+--  the GUI inset (the top bar) can never bias the flight and
+--  the car also follows the screen vertically - look up to
+--  climb, look down to dive.
 --
 --  When you are not pulling up, the car sinks very slowly back
 --  to the ground on its own and stops just above the floor.
@@ -29,11 +31,16 @@ local LP = Players.LocalPlayer
 local Fly = {}
 
 -- gentle auto-descent: a few studs per second, never a drop
-local DESCEND_SPEED = 5
+local DESCEND_SPEED = 4
 -- stop sinking when the car is this close to the floor
 local GROUND_CLEARANCE = 3
 -- how far down we look for the floor
 local PROBE_LENGTH = 120
+-- if the car gets stuck the target may not run away from it,
+-- otherwise the car snaps forward once it is free again
+local MAX_LEAD = 3
+-- velocity easing: independent of the frame rate
+local RESPONSE = 9
 
 local state = nil
 local connection = nil
@@ -101,7 +108,7 @@ local function setup()
 	ap.Attachment0 = att
 	ap.ApplyAtCenterOfMass = true
 	ap.MaxForce = 1e7
-	ap.Responsiveness = 200
+	ap.Responsiveness = 70
 	ap.Position = root.Position
 	ap.Parent = root
 
@@ -110,7 +117,7 @@ local function setup()
 	ao.Mode = Enum.OrientationAlignmentMode.OneAttachment
 	ao.Attachment0 = att
 	ao.MaxTorque = 1e7
-	ao.Responsiveness = 200
+	ao.Responsiveness = 70
 	ao.CFrame = root.CFrame
 	ao.Parent = root
 
@@ -130,24 +137,6 @@ end
 --==============================================================
 --  helpers
 --==============================================================
--- direction from the camera through the mouse pointer: contains
--- both yaw and pitch, so the car follows the mouse vertically too
-local function aimDirection(camera)
-	local mouse = UIS:GetMouseLocation()
-	local ok, ray = pcall(function()
-		return camera:ViewportPointToRay(mouse.X, mouse.Y)
-	end)
-
-	local dir = ok and ray and ray.Direction or nil
-	if not dir or dir.Magnitude < 0.001 then
-		dir = camera.CFrame.LookVector
-	end
-	if dir.Magnitude < 0.001 then
-		dir = Vector3.new(0, 0, -1)
-	end
-	return dir.Unit
-end
-
 -- distance from the car root down to the floor (math.huge if none)
 local function groundClearance()
 	local ignore = { state.model }
@@ -185,15 +174,21 @@ local function step(dt)
 		return
 	end
 
-	local aim = aimDirection(camera)
-
-	local flatAim = Vector3.new(aim.X, 0, aim.Z)
-	if flatAim.Magnitude < 0.001 then
-		flatAim = Vector3.new(0, 0, -1)
+	-- where the screen points, pitch included: no mouse pixel is
+	-- read, so the GUI inset cannot bias the direction
+	local look = camera.CFrame.LookVector
+	if look.Magnitude < 0.001 then
+		look = Vector3.new(0, 0, -1)
 	end
-	flatAim = flatAim.Unit
+	look = look.Unit
 
-	local right = Vector3.new(-flatAim.Z, 0, flatAim.X)
+	local flatLook = Vector3.new(look.X, 0, look.Z)
+	if flatLook.Magnitude < 0.001 then
+		flatLook = Vector3.new(0, 0, -1)
+	end
+	flatLook = flatLook.Unit
+
+	local right = Vector3.new(-flatLook.Z, 0, flatLook.X)
 
 	local forward = (UIS:IsKeyDown(Enum.KeyCode.W) and 1 or 0)
 		- (UIS:IsKeyDown(Enum.KeyCode.S) and 1 or 0)
@@ -202,8 +197,8 @@ local function step(dt)
 	local lift = (UIS:IsKeyDown(Enum.KeyCode.Space) and 1 or 0)
 		- ((UIS:IsKeyDown(Enum.KeyCode.LeftControl) or UIS:IsKeyDown(Enum.KeyCode.LeftShift)) and 1 or 0)
 
-	-- full 3D direction: W drives the car where the mouse points
-	local move = aim * forward + right * strafe
+	-- full 3D direction: W drives the car where the screen points
+	local move = look * forward + right * strafe
 	if move.Magnitude > 1 then
 		move = move.Unit
 	end
@@ -222,11 +217,20 @@ local function step(dt)
 		target = target.Unit * Config.cars.flySpeed
 	end
 
-	state.vel = state.vel:Lerp(target, math.clamp(dt * 8, 0, 1))
+	local alpha = math.clamp(1 - math.exp(-RESPONSE * dt), 0, 1)
+	state.vel = state.vel:Lerp(target, alpha)
 	state.pos = state.pos + state.vel * dt
 
+	-- stuck against something: keep the target next to the car
+	local real = state.root.Position
+	local lead = state.pos - real
+	if lead.Magnitude > MAX_LEAD then
+		state.pos = real + lead.Unit * MAX_LEAD
+	end
+
 	state.ap.Position = state.pos
-	state.ao.CFrame = CFrame.Angles(0, math.atan2(-flatAim.X, -flatAim.Z), 0)
+	-- yaw and pitch follow the camera, roll is kept at zero
+	state.ao.CFrame = CFrame.lookAt(Vector3.zero, look, Vector3.yAxis)
 end
 
 --==============================================================
@@ -261,7 +265,7 @@ end
 function Fly.attach(section)
 	toggleRef = section:toggle({
 		text = "Car Fly",
-		sub = "Follows the mouse - aim up to climb, down to dive",
+		sub = "Follows the screen - aim up to climb, down to dive",
 		default = Config.cars.fly,
 		callback = function(value)
 			Fly.setEnabled(value)

@@ -5,14 +5,22 @@
 
 return {
 	esp = {
-		enabled  = false,
 		box      = true,
 		name     = true,
 		health   = true,
 		distance = true,
+		skeleton = false,
 		tracer   = false,
-		tracerOrigin = 1,   -- 0 = top of the screen, 1 = bottom
+		tracerFrom = "bottom",   -- "top" or "bottom"
 		maxDist  = 900,
+		jobs     = {
+			police   = false,
+			fire     = false,
+			medic    = false,
+			criminal = false,
+			military = false,
+			mechanic = false,
+		},
 	},
 
 	players = {
