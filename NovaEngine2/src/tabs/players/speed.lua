@@ -1,15 +1,22 @@
 --============================================================
 --  nova · players / speed
 --
---  Method: a kinematic "conveyor" platform that follows you.
---  Nothing is parented to the character and no character
---  property is written - the pad lives in workspace and its
---  surface velocity drags your feet forward, exactly like a
---  moving floor pushing you.
+--  Two layers, both evaluated every frame:
 --
---  If the physics solver refuses to grip the platform (some
---  custom character controllers), the module falls back to a
---  velocity impulse after a short calibration window.
+--    1. conveyor pad - an invisible kinematic platform follows
+--       your feet and its surface velocity drags you forward.
+--       Nothing is parented to the character and no character
+--       property is written.
+--
+--    2. velocity servo - reads the real horizontal speed and,
+--       only when the pad is not carrying you (stairs, slopes,
+--       custom controllers), pushes the root directly.
+--
+--  There is no calibration window and no permanent mode switch,
+--  so the speed can never "expire" after a few seconds: if the
+--  pad loses grip the servo takes over on the very next frame.
+--
+--  The slider is EXTRA speed: total = Humanoid.WalkSpeed + value.
 --============================================================
 
 local ctx = ...
@@ -22,12 +29,10 @@ local LP = Players.LocalPlayer
 local Speed = {}
 
 local PAD_SIZE = Vector3.new(7, 0.5, 7)
-local CALIBRATION = 1.5
+local SERVO_RATIO = 0.85
 
 local pad = nil
 local connection = nil
-local mode = "platform"
-local probe = 0
 
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Exclude
@@ -98,7 +103,7 @@ end
 --==============================================================
 --  loop
 --==============================================================
-local function step(dt)
+local function step()
 	if not Config.speed.enabled then
 		if pad then
 			setSurfaceVelocity(pad, Vector3.zero)
@@ -122,36 +127,22 @@ local function step(dt)
 		dir = dir.Unit
 	end
 
-	local target = Config.speed.value
+	local extra = Config.speed.value
+	local target = hum.WalkSpeed + extra
 
-	if mode == "platform" then
-		local part = createPad()
-		local y = groundY(char, root)
-		part.CFrame = CFrame.new(
-			root.Position.X,
-			y + 0.05 - PAD_SIZE.Y * 0.5,
-			root.Position.Z
-		)
-		setSurfaceVelocity(part, moving and dir * target or Vector3.zero)
+	local part = createPad()
+	local y = groundY(char, root)
+	part.CFrame = CFrame.new(
+		root.Position.X,
+		y + 0.05 - PAD_SIZE.Y * 0.5,
+		root.Position.Z
+	)
+	setSurfaceVelocity(part, moving and dir * extra or Vector3.zero)
 
-		-- calibration: is the platform actually carrying us?
-		if moving then
-			local floorSpeed = math.max(hum.WalkSpeed, 16)
-			if horizontalSpeed(root) < floorSpeed * 1.25 then
-				probe += dt
-				if probe >= CALIBRATION then
-					mode = "impulse"
-					destroyPad()
-				end
-			else
-				probe = math.max(probe - dt * 2, 0)
-			end
-		end
-	else
-		if moving then
-			local current = root.AssemblyLinearVelocity
-			root.AssemblyLinearVelocity = Vector3.new(dir.X * target, current.Y, dir.Z * target)
-		end
+	-- per-frame assist: only when the pad is not already carrying us
+	if moving and horizontalSpeed(root) < target * SERVO_RATIO then
+		local current = root.AssemblyLinearVelocity
+		root.AssemblyLinearVelocity = Vector3.new(dir.X * target, current.Y, dir.Z * target)
 	end
 end
 
@@ -179,15 +170,13 @@ function Speed.setEnabled(value)
 		start()
 	else
 		stop()
-		mode = "platform"
-		probe = 0
 	end
 end
 
 function Speed.attach(section)
 	section:toggle({
 		text = "Speed",
-		sub = "Moving platform pushes you - no character edits",
+		sub = "Conveyor + velocity assist - no character edits",
 		default = Config.speed.enabled,
 		callback = function(value)
 			Speed.setEnabled(value)
@@ -196,7 +185,7 @@ function Speed.attach(section)
 
 	section:slider({
 		text = "Speed",
-		sub = "Push force in studs per second",
+		sub = "Extra speed on top of WalkSpeed",
 		min = 1,
 		max = 20,
 		default = Config.speed.value,
