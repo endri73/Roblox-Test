@@ -37,16 +37,18 @@ local WALL_OFFSET = 2.5
 local PARK_POSITION = Vector3.new(0, -500, 0)
 
 -- servo tuning
-local GAIN = 0.35        -- how fast the command chases the target
+local GAIN = 0.3         -- how fast the command chases the target
 local DEADBAND = 0.02    -- ignore errors under 2%
-local MAX_WRITE = 3      -- never command more than 3x the target
+local MAX_WRITE = 2.5    -- never command more than 2.5x the target
 local BLOCKED = 0.15     -- below 15% of target we are probably stuck
+local TURN = 0.7         -- dot() under this counts as a new direction
 
 local wall = nil
 local connection = nil
 local toggleRef = nil
 local wasMoving = false
 local command = 0
+local lastDir = Vector3.zero
 
 --==============================================================
 --  the invisible wall
@@ -86,6 +88,7 @@ local function destroyWall()
 	end
 	wasMoving = false
 	command = 0
+	lastDir = Vector3.zero
 end
 
 local function horizontalSpeed(root)
@@ -125,6 +128,13 @@ local function step()
 		local target = humanoid.WalkSpeed + Config.speedV2.value
 		local actual = horizontalSpeed(root)
 
+		-- a turn drops the measured speed for a frame or two; do
+		-- not let that wind the command up into a lunge
+		if lastDir.Magnitude > 0 and flatDir:Dot(lastDir) < TURN then
+			command = target
+		end
+		lastDir = flatDir
+
 		if command <= 0 then
 			command = target
 		end
@@ -157,6 +167,7 @@ local function step()
 			wasMoving = false
 		end
 		command = 0
+		lastDir = Vector3.zero
 	end
 end
 
@@ -175,6 +186,7 @@ local function stop()
 	parkWall()
 	wasMoving = false
 	command = 0
+	lastDir = Vector3.zero
 end
 
 --==============================================================
