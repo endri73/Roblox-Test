@@ -3,18 +3,27 @@
 --
 --  Method copied from Speed V2.txt: an invisible wall is parked
 --  2.5 studs behind the move direction and the horizontal
---  velocity is set to flatDir * (WalkSpeed + pushSpeed).
---  Y is kept untouched, so jumps and gravity still work.
+--  velocity is pushed directly. Y is kept untouched, so jumps
+--  and gravity still work.
 --
 --  Only the wall / velocity part was copied - no second GUI, no
 --  title bar, no slider of its own: the toggle and the slider
 --  live in the Nova menu.
 --
---  Fix: when the keys are released the horizontal velocity is
---  cleared once, so the character does not keep walking alone.
+--  Why the push is self-tuning:
+--  a plain "set velocity to WalkSpeed + force" does not hold.
+--  The Humanoid rewrites its own velocity every physics step, so
+--  a written 30 measured back as ~19 and the feature looked
+--  broken. The loop below measures the real horizontal speed and
+--  keeps raising its command until the measured speed matches the
+--  target, then holds it there. That works the same in every game
+--  without hard-coding a magic number.
+--
+--  When the keys are released the horizontal velocity is cleared
+--  once, so the character does not keep walking alone.
 --============================================================
 
-local ctx = ...
+local ctx = ...;
 local Config = ctx.config
 
 local Players    = game:GetService("Players")
@@ -27,10 +36,17 @@ local WALL_SIZE = Vector3.new(7, 7, 1.2)
 local WALL_OFFSET = 2.5
 local PARK_POSITION = Vector3.new(0, -500, 0)
 
+-- servo tuning
+local GAIN = 0.35        -- how fast the command chases the target
+local DEADBAND = 0.02    -- ignore errors under 2%
+local MAX_WRITE = 3      -- never command more than 3x the target
+local BLOCKED = 0.15     -- below 15% of target we are probably stuck
+
 local wall = nil
 local connection = nil
 local toggleRef = nil
 local wasMoving = false
+local command = 0
 
 --==============================================================
 --  the invisible wall
@@ -69,6 +85,12 @@ local function destroyWall()
 		wall = nil
 	end
 	wasMoving = false
+	command = 0
+end
+
+local function horizontalSpeed(root)
+	local v = root.AssemblyLinearVelocity
+	return Vector3.new(v.X, 0, v.Z).Magnitude
 end
 
 --==============================================================
@@ -91,22 +113,37 @@ local function step()
 
 	local part = ensureWall()
 	local moveDir = humanoid.MoveDirection
+	local flatDir = Vector3.new(moveDir.X, 0, moveDir.Z)
 
-	if moveDir.Magnitude > 0.05 then
-		local dir = moveDir.Unit
-		local flatDir = Vector3.new(dir.X, 0, dir.Z)
-		if flatDir.Magnitude > 0 then
-			flatDir = flatDir.Unit
-		end
+	if flatDir.Magnitude > 0.05 then
+		flatDir = flatDir.Unit
 
 		-- the wall sits behind the player, facing them
 		local wallPos = root.Position - (flatDir * WALL_OFFSET)
 		part.CFrame = CFrame.lookAt(wallPos, root.Position)
 
+		local target = humanoid.WalkSpeed + Config.speedV2.value
+		local actual = horizontalSpeed(root)
+
+		if command <= 0 then
+			command = target
+		end
+
+		-- only adjust while we are actually travelling; a blocked
+		-- player (wall, slope) would otherwise wind the command up
+		if actual > target * BLOCKED then
+			if actual < target * (1 - DEADBAND) then
+				command += (target - actual) * GAIN
+			elseif actual > target * (1 + DEADBAND) then
+				command -= (actual - target) * GAIN
+			end
+			command = math.clamp(command, target, target * MAX_WRITE)
+		end
+
 		-- push along the move direction, keep vertical velocity
-		local currentY = root.AssemblyLinearVelocity.Y
-		local target = flatDir * (humanoid.WalkSpeed + Config.speedV2.value)
-		root.AssemblyLinearVelocity = Vector3.new(target.X, currentY, target.Z)
+		local current = root.AssemblyLinearVelocity
+		root.AssemblyLinearVelocity = Vector3.new(flatDir.X * command, current.Y, flatDir.Z * command)
+
 		wasMoving = true
 	else
 		-- waiting behind the back
@@ -119,6 +156,7 @@ local function step()
 			root.AssemblyLinearVelocity = Vector3.new(0, current.Y, 0)
 			wasMoving = false
 		end
+		command = 0
 	end
 end
 
@@ -136,6 +174,7 @@ local function stop()
 	end
 	parkWall()
 	wasMoving = false
+	command = 0
 end
 
 --==============================================================
@@ -157,7 +196,7 @@ end
 function SpeedV2.attach(section)
 	toggleRef = section:toggle({
 		text = "Speed V2",
-		sub = "Invisible wall push - stops dead when you release",
+		sub = "Invisible wall push - self-tuning, stops when you release",
 		default = Config.speedV2.enabled,
 		callback = function(value)
 			SpeedV2.setEnabled(value)
