@@ -140,7 +140,9 @@ local function padCFrame(hit, dir)
 	end
 	forward = forward.Unit
 
-	local center = hit.Position + up * (PAD_SIZE.Y * 0.5 + 0.02)
+	-- sink the slab so its top face sits flush with the ground:
+	-- standing on the pad must not lift the character off the floor
+	local center = hit.Position - up * (PAD_SIZE.Y * 0.5 - 0.02)
 	return CFrame.lookAt(center, center + forward, up)
 end
 
